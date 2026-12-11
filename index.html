@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172554">
+  <title>混合运算计算器</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, "Microsoft YaHei", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: linear-gradient(145deg,#eff6ff,#f8fafc 55%,#e0e7ff); color: #172033; }
+    main { width: min(100%, 440px); padding: 28px; border: 1px solid #dbe4f0; border-radius: 24px; background: #fff; box-shadow: 0 20px 60px #1e3a8a1c; }
+    h1 { margin: 0; font-size: 1.55rem; }
+    .hint { margin: 8px 0 20px; color: #64748b; font-size: .92rem; }
+    label { display: block; margin-bottom: 8px; font-weight: 650; }
+    input { width: 100%; padding: 15px 14px; border: 1px solid #cbd5e1; border-radius: 12px; font: 1.1rem ui-monospace, monospace; outline: none; }
+    input:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px #4f46e522; }
+    .result { min-height: 62px; margin: 14px 0; padding: 14px; border-radius: 12px; background: #f1f5f9; overflow-wrap: anywhere; }
+    .result small { display: block; margin-bottom: 4px; color: #64748b; }
+    #answer { font-size: 1.35rem; font-weight: 700; }
+    .error { color: #b91c1c; }
+    .keys { display: grid; grid-template-columns: repeat(4,1fr); gap: 9px; }
+    button { min-height: 48px; border: 0; border-radius: 11px; background: #eef2ff; color: #312e81; font: 600 1.05rem system-ui,sans-serif; cursor: pointer; }
+    button:hover { background: #e0e7ff; }
+    button:focus-visible { outline: 3px solid #818cf8; outline-offset: 2px; }
+    button.action { background: #4f46e5; color: white; }
+    button.action:hover { background: #4338ca; }
+    button.clear { background: #f1f5f9; color: #334155; }
+    .foot { margin: 16px 0 0; color: #64748b; font-size: .84rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>混合运算计算器</h1>
+    <p class="hint">支持加、减、乘、除、括号和小数；乘除优先于加减。</p>
+    <label for="expression">运算表达式</label>
+    <input id="expression" inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="例如：12 + 3 × (8 - 2) ÷ 4">
+    <div class="result" aria-live="polite">
+      <small>计算结果</small>
+      <div id="answer">请输入表达式</div>
+    </div>
+    <div class="keys" aria-label="计算器按键">
+      <button class="clear" data-key="clear">清空</button><button data-key="(">(</button><button data-key=")">)</button><button data-key="back">⌫</button>
+      <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button><button data-key="/">÷</button>
+      <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button><button data-key="*">×</button>
+      <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button><button data-key="-">−</button>
+      <button data-key="0">0</button><button data-key=".">.</button><button data-key="=" class="action">=</button><button data-key="+">+</button>
+    </div>
+    <p class="foot">也可以直接用键盘输入，按 Enter 计算。</p>
+  </main>
+  <script>
+    const input = document.querySelector("#expression");
+    const answer = document.querySelector("#answer");
+
+    // 递归下降解析器：按标准优先级计算，不使用 eval。
+    function calculate(source) {
+      const text = source.replace(/[×✕]/g, "*").replace(/[÷]/g, "/").replace(/[−]/g, "-").replace(/\s+/g, "");
+      let i = 0;
+      function expression() {
+        let value = term();
+        while (text[i] === "+" || text[i] === "-") {
+          const op = text[i++];
+          const rhs = term();
+          value = op === "+" ? value + rhs : value - rhs;
+        }
+        return value;
+      }
+      function term() {
+        let value = unary();
+        while (text[i] === "*" || text[i] === "/") {
+          const op = text[i++];
+          const rhs = unary();
+          if (op === "/" && rhs === 0) throw new Error("不能除以 0");
+          value = op === "*" ? value * rhs : value / rhs;
+        }
+        return value;
+      }
+      function unary() {
+        if (text[i] === "+") { i++; return unary(); }
+        if (text[i] === "-") { i++; return -unary(); }
+        return atom();
+      }
+      function atom() {
+        if (text[i] === "(") {
+          i++;
+          const value = expression();
+          if (text[i] !== ")") throw new Error("括号不匹配");
+          i++;
+          return value;
+        }
+        const start = i;
+        let dots = 0;
+        while (i < text.length && /[0-9.]/.test(text[i])) {
+          if (text[i] === ".") dots++;
+          i++;
+        }
+        if (start === i || dots > 1) throw new Error("表达式格式不正确");
+        const value = Number(text.slice(start, i));
+        if (!Number.isFinite(value)) throw new Error("数字超出可计算范围");
+        return value;
+      }
+      if (!text) throw new Error("请输入表达式");
+      const result = expression();
+      if (i !== text.length) throw new Error("表达式格式不正确");
+      if (!Number.isFinite(result)) throw new Error("结果超出可计算范围");
+      return Number(result.toPrecision(12));
+    }
+
+    function showResult() {
+      answer.classList.remove("error");
+      try { answer.textContent = String(calculate(input.value)); }
+      catch (error) { answer.textContent = error.message; answer.classList.add("error"); }
+    }
+    document.querySelector(".keys").addEventListener("click", (event) => {
+      const key = event.target.closest("button")?.dataset.key;
+      if (!key) return;
+      if (key === "=") { showResult(); return; }
+      if (key === "clear") { input.value = ""; answer.textContent = "请输入表达式"; answer.classList.remove("error"); return; }
+      if (key === "back") { input.value = input.value.slice(0, -1); }
+      else { input.value += key; }
+      input.focus();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") { event.preventDefault(); showResult(); }
+      if (event.key === "Escape") { input.value = ""; answer.textContent = "请输入表达式"; answer.classList.remove("error"); }
+    });
+  </script>
+</body>
+</html>
